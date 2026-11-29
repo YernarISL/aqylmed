@@ -51,6 +51,16 @@ RAG_FALLBACK_MESSAGE = (
     "Information not found in the indexed medical textbooks. "
     "Please ask your teacher or consult the course materials."
 )
+# --- Сценарий болезни для виртуального пациента (RAG по клиническим протоколам) ---
+# Протоколы кладутся в data/protocols (PDF или UTF-8 TXT) и индексируются: python -m scripts.load_protocols
+PROTOCOLS_DIR = Path(os.getenv("PROTOCOLS_DIR", BASE_DIR / "data" / "protocols"))
+SCENARIO_ENABLED = os.getenv("SCENARIO_ENABLED", "1") == "1"
+SCENARIO_AUTOLOAD = os.getenv("SCENARIO_AUTOLOAD", "1") == "1"  # индексировать новые/изменённые протоколы при старте
+SCENARIO_TOP_K = int(os.getenv("SCENARIO_TOP_K", 4))
+SCENARIO_CHUNK_CHARS = int(os.getenv("SCENARIO_CHUNK_CHARS", 700))
+# Порог косинусного сходства вопрос↔фрагмент протокола (вопрос на EN/RU, протокол на RU). Тюнится demo-скриптом.
+SCENARIO_MIN_SIMILARITY = _float("SCENARIO_MIN_SIMILARITY", 0.55)
+
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", BASE_DIR / "data" / "uploads"))
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", 100))
 

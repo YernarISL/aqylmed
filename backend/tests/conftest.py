@@ -17,7 +17,7 @@ from app.db import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import User  # noqa: E402
 from app.security import hash_password  # noqa: E402
-from app.services import rag  # noqa: E402
+from app.services import rag, scenario  # noqa: E402
 from scripts.load_cases import load  # noqa: E402
 
 
@@ -26,6 +26,7 @@ def fresh_db():
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     rag.index.invalidate()
+    scenario.index.invalidate()
     with SessionLocal() as db:
         load(db)
         db.add(User(email="admin@test.kz", password_hash=hash_password("admin12345"), role="admin", first_name="Admin"))

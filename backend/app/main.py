@@ -27,10 +27,30 @@ def seed():
             db.commit()
 
 
+def index_protocols():
+    """Сценарии болезней (RAG по протоколам из data/protocols) — в фоне, чтобы не задерживать старт.
+    Неизменённые файлы пропускаются по sha256, поэтому повторный старт квоту Gemini не тратит."""
+    import logging
+
+    from scripts.load_protocols import load, protocol_files
+
+    log = logging.getLogger("aqylmed.scenario")
+    try:
+        with SessionLocal() as db:
+            stats = load(db, protocol_files(), out=log.info)
+        log.info("protocols indexed: %s", stats)
+    except Exception as e:  # нет ключа / квоты — пациент работает по листу фактов
+        log.warning("protocol indexing failed: %s", e)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
     seed()
+    if config.SCENARIO_AUTOLOAD and config.SCENARIO_ENABLED and config.LLM_PROVIDER != "mock":
+        import threading
+
+        threading.Thread(target=index_protocols, name="index-protocols", daemon=True).start()
     config.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     yield
 

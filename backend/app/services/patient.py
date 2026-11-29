@@ -11,13 +11,27 @@ from concurrent.futures import ThreadPoolExecutor
 
 from app import prompts
 from app.schemas import CaseTemplate
-from app.services import llm
+from app.services import llm, scenario
 
 _pool = ThreadPoolExecutor(max_workers=8)
 
 DIAGNOSIS_REPLY = "I hoped you could tell me, doctor."
 NEUTRAL_REPLY = "No, nothing like that."
 LLM_DOWN_REPLY = "Sorry, doctor, could you repeat the question?"
+UNSURE_REPLY = "I'm not sure, doctor."
+
+_CYRILLIC = re.compile(r"[а-яё]", re.I)
+_RU = {
+    DIAGNOSIS_REPLY: "Я надеялся, что вы мне скажете, доктор.",
+    NEUTRAL_REPLY: "Нет, ничего такого.",
+    LLM_DOWN_REPLY: "Извините, доктор, повторите, пожалуйста, вопрос.",
+    UNSURE_REPLY: "Не знаю, доктор, не могу сказать.",
+}
+
+
+def localized(reply: str, question: str) -> str:
+    """Шаблонные ответы — на языке вопроса (студент может спрашивать по-русски)."""
+    return _RU.get(reply, reply) if _CYRILLIC.search(question) else reply
 
 
 # ---------------------------------------------------------------- генерация пациента
@@ -71,16 +85,50 @@ def fact_sheet(t: CaseTemplate, patient: dict) -> dict:
 
 
 def answer(t: CaseTemplate, patient: dict, history: list[tuple[str, str]], question: str) -> str:
+    return answer_detailed(t, patient, history, question)["answer"]
+
+
+def answer_detailed(t: CaseTemplate, patient: dict, history: list[tuple[str, str]], question: str) -> dict:
+    """Ответ пациента + на что он опирается: {"answer", "basis", "reason", "evidence", "excerpt"}.
+
+    basis: facts — лист фактов; scenario — фрагмент протокола болезни; none — нейтральный ответ;
+    rejected — модель ответила без подтверждения, ответ заменён нейтральным.
+    """
     if llm.is_mock():
-        return _mock_answer(t, patient, question)
-    system = prompts.PATIENT_SYSTEM.format(
-        fact_sheet=json.dumps(fact_sheet(t, patient), ensure_ascii=False, indent=2),
+        return {"answer": _mock_answer(t, patient, question), "basis": "mock", "reason": "", "evidence": "", "excerpt": None}
+
+    facts = fact_sheet(t, patient)
+    facts_text = json.dumps(facts, ensure_ascii=False, indent=2)
+    hits = scenario.retrieve(t, question)
+    system = prompts.PATIENT_SCENARIO_SYSTEM.format(
+        fact_sheet=facts_text,
+        excerpts=scenario.format_excerpts(hits),
         personality=t.personality,
     )
     try:
-        return llm.generate(system, [*history, ("user", question)], max_tokens=200, temperature=0.3)
-    except llm.LLMError:
-        return LLM_DOWN_REPLY
+        raw = llm.parse_json(llm.generate(system, [*history, ("user", question)], json_mode=True,
+                                          max_tokens=350, temperature=0.2))
+    except (llm.LLMError, ValueError) as e:
+        scenario.log.warning("patient LLM failed: %s", e)
+        return {"answer": localized(LLM_DOWN_REPLY, question), "basis": "error", "reason": str(e)[:200],
+                "evidence": "", "excerpt": None}
+
+    titles = sorted({h.protocol_title for h in hits})
+    v = scenario.verify(
+        raw, facts_text=facts_text, hits=hits,
+        leak=scenario.leak_terms(t, titles, facts_text),
+        neutral=localized(NEUTRAL_REPLY, question), unsure=localized(UNSURE_REPLY, question),
+    )
+    if v.basis == "rejected":
+        scenario.log.info("patient answer rejected (%s): %r", v.reason, raw.get("answer"))
+    excerpt = None
+    if v.excerpt:
+        e = v.excerpt
+        excerpt = {"protocol": e.protocol_title, "section": e.section, "page": e.page,
+                   "similarity": round(e.similarity, 3), "text": e.text}
+    return {"answer": v.answer, "basis": v.basis, "reason": v.reason, "evidence": v.evidence,
+            "excerpt": excerpt, "model_answer": raw.get("answer"),
+            "retrieved": [round(h.similarity, 3) for h in hits]}
 
 
 def answer_and_classify(

@@ -116,3 +116,23 @@ class ChatLog(Base):
     best_similarity: Mapped[float | None] = mapped_column(Float, nullable=True)
     latency_ms: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ScenarioChunk(Base):
+    """Фрагмент клинического протокола, привязанный к кейсу: «сценарий болезни» для виртуального пациента.
+
+    Протокол один, а кейсов с этим диагнозом может быть несколько — фрагменты копируются на каждый кейс
+    (эмбеддинг считается один раз). source_hash позволяет не пересчитывать эмбеддинги без изменений файла.
+    """
+
+    __tablename__ = "scenario_chunks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    case_code: Mapped[str] = mapped_column(String(50), index=True)
+    protocol_title: Mapped[str] = mapped_column(String(255))
+    source_file: Mapped[str] = mapped_column(String(255))
+    source_hash: Mapped[str] = mapped_column(String(64))
+    page: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    section: Mapped[str] = mapped_column(String(255), default="")
+    text: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[list] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
