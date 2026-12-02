@@ -1,25 +1,31 @@
 import { isAxiosError } from "axios";
+import { translate } from "../i18n";
 
 interface ValidationItem {
   loc?: (string | number)[];
   msg: string;
 }
 
-/** Turns a FastAPI error (detail as a string, an object with message, or a 422 list) into readable text. */
+/** Turns a FastAPI error (detail as a string, an object with message, or a 422 list) into readable text
+ *  in the UI language (known backend messages are translated, unknown ones are shown as is). */
 export const errorMessage = (err: unknown): string => {
-  if (!isAxiosError(err)) return err instanceof Error ? err.message : "Something went wrong";
+  if (!isAxiosError(err)) return err instanceof Error ? err.message : translate("Something went wrong");
   const detail = err.response?.data?.detail;
-  if (!detail) return err.response ? `Request failed (${err.response.status})` : "Server is unreachable";
-  if (typeof detail === "string") return detail;
+  if (!detail)
+    return err.response
+      ? translate("Request failed ({status})", { status: err.response.status })
+      : translate("Server is unreachable");
+  if (typeof detail === "string") return translate(detail);
   if (Array.isArray(detail)) {
     return (detail as ValidationItem[])
       .map((d) => {
         const where = (d.loc ?? []).filter((p) => p !== "body").join(".");
-        return where ? `${where}: ${d.msg}` : d.msg;
+        const msg = translate(d.msg.replace(/^Value error, /, ""));
+        return where ? `${where}: ${msg}` : msg;
       })
       .join("\n");
   }
-  if (typeof detail === "object" && "message" in detail) return String(detail.message);
+  if (typeof detail === "object" && "message" in detail) return translate(String(detail.message));
   return JSON.stringify(detail);
 };
 

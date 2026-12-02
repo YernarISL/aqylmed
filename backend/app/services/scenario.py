@@ -26,7 +26,7 @@ from app import config
 from app.db import SessionLocal
 from app.models import ScenarioChunk
 from app.schemas import CaseTemplate
-from app.services import llm
+from app.services import icd10, lang, llm
 
 log = logging.getLogger("aqylmed.scenario")
 
@@ -55,13 +55,13 @@ class ScenarioIndex:
 
     def __init__(self):
         self._lock = threading.Lock()
-        self._cache: dict[str, tuple[tuple, np.ndarray, list[tuple]]] = {}
+        self._cache: dict[str, tuple[tuple, np.ndarray, list[tuple], set[str]]] = {}
 
     def invalidate(self):
         with self._lock:
             self._cache.clear()
 
-    def _get(self, case_code: str) -> tuple[np.ndarray, list[tuple]]:
+    def _get(self, case_code: str) -> tuple[np.ndarray, list[tuple], set[str]]:
         with SessionLocal() as db:
             sig = tuple(db.execute(
                 select(func.count(ScenarioChunk.id), func.max(ScenarioChunk.id))
@@ -70,7 +70,7 @@ class ScenarioIndex:
             with self._lock:
                 cached = self._cache.get(case_code)
                 if cached and cached[0] == sig:
-                    return cached[1], cached[2]
+                    return cached[1], cached[2], cached[3]
             rows = db.execute(
                 select(ScenarioChunk.id, ScenarioChunk.protocol_title, ScenarioChunk.section,
                        ScenarioChunk.page, ScenarioChunk.text, ScenarioChunk.embedding)
@@ -79,21 +79,23 @@ class ScenarioIndex:
             ).all()
         meta = [tuple(r[:5]) for r in rows]
         matrix = np.array([r[5] for r in rows], dtype=np.float32) if rows else np.zeros((0, 1), np.float32)
+        langs = lang.corpus_langs(m[4] for m in meta)
         with self._lock:
-            self._cache[case_code] = (sig, matrix, meta)
-        return matrix, meta
+            self._cache[case_code] = (sig, matrix, meta, langs)
+        return matrix, meta, langs
 
     def has(self, case_code: str) -> bool:
         return bool(self._get(case_code)[1])
 
     def search(self, case_code: str, query: str, k: int = config.SCENARIO_TOP_K) -> list[ScenarioHit]:
-        matrix, meta = self._get(case_code)
+        matrix, meta, langs = self._get(case_code)
         if not meta:
             return []
-        q = _query_vector(query)
-        if q.shape[0] != matrix.shape[1]:
+        # Протоколы русские: английский вопрос переводится, ищем по обоим вариантам (лучшее сходство)
+        vectors = [_query_vector(v) for v in lang.query_variants(query, langs)]
+        if vectors[0].shape[0] != matrix.shape[1]:
             raise llm.LLMError("Embedding size changed — re-run scripts.load_protocols")
-        sims = matrix @ q
+        sims = np.max(np.stack([matrix @ q for q in vectors]), axis=0)
         top = np.argsort(-sims)[:k]
         thr = min_similarity()
         return [ScenarioHit(*meta[i], similarity=float(sims[i])) for i in top if sims[i] >= thr]
@@ -148,12 +150,20 @@ def _stem(word: str) -> str:
     return word[:7] if len(word) > 7 else word
 
 
+# Слова из названий диагнозов, которые пациент вправе произносить (их стемы не считаются утечкой)
+_GENERIC_WORDS = (
+    "acute chronic secondary unspecified other without with blood loss segment calculus gallbladder "
+    "острый острая острым хроническая неуточнённый неуточненный взрослых сегмента подъема подъёма "
+    "вторичная вследствие потери крови другой другие простая классическая камни желчного пузыря"
+).split()
+
+
 def leak_terms(t: CaseTemplate, protocol_titles: list[str], facts_text: str) -> set[str]:
     """Слова названия диагноза/протокола, которых нет в листе фактов: пациент не должен их произносить."""
     facts = {_stem(w) for w in _tokens(facts_text)}
-    generic = {"acute", "chronic", "secondary", "unspecified", "other", "острый", "острая", "хроническ",
-               "неуточн", "взрослы", "without", "with", "blood", "loss", "segment", "сегмента", "подъема"}
-    words = _tokens(t.diagnosis.name) + [w for title in protocol_titles for w in _tokens(title)]
+    generic = {_stem(w) for w in _GENERIC_WORDS}
+    names = [t.diagnosis.name, icd10.name_ru(t.diagnosis.code) or "", *protocol_titles]
+    words = [w for n in names for w in _tokens(n)]
     return {_stem(w) for w in words if len(w) >= 5 and _stem(w) not in facts and _stem(w) not in generic}
 
 

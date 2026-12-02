@@ -43,6 +43,7 @@ export interface KeyQuestion {
 export interface DiagnosisRef {
   code: string;
   name: string;
+  name_ru?: string | null;
 }
 
 /** Fields with backend defaults are always present in API responses. */
@@ -180,6 +181,7 @@ export type TestCatalogue = Record<string, string[]>;
 export interface IcdItem {
   code: string;
   name: string;
+  name_ru?: string | null;
 }
 
 export interface Vitals {
@@ -239,7 +241,7 @@ export interface AttemptResult {
   label: string;
   diagnosis: {
     verdict: Verdict;
-    submitted: { code: string; name: string | null };
+    submitted: { code: string; name: string | null; name_ru?: string | null };
     correct: DiagnosisRef;
     differential: string[];
   };

@@ -53,8 +53,10 @@ def generate(
     json_mode: bool = False,
     max_tokens: int = 512,
     temperature: float = 0.2,
+    model: str | None = None,
 ) -> str:
-    """messages = [("user", "..."), ("assistant", "..."), ...]. Возвращает текст ответа."""
+    """messages = [("user", "..."), ("assistant", "..."), ...]. Возвращает текст ответа.
+    model — другая модель Gemini (например, лёгкая для перевода запросов); по умолчанию GEMINI_MODEL."""
     if is_mock():
         raise LLMError("generate() is not available in mock mode")
     from google.genai import types
@@ -70,12 +72,13 @@ def generate(
     )
     if json_mode:
         cfg["response_mime_type"] = "application/json"
-    if "2.5" in config.GEMINI_MODEL:
+    model = model or config.GEMINI_MODEL
+    if "2.5" in model:
         # «Размышления» модели добавляют секунды — для NFR-02 (≤ 5 с) отключаем
         cfg["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
     try:
         resp = _client().models.generate_content(
-            model=config.GEMINI_MODEL, contents=contents, config=types.GenerateContentConfig(**cfg)
+            model=model, contents=contents, config=types.GenerateContentConfig(**cfg)
         )
     except Exception as e:  # сеть, квота, таймаут
         raise LLMError(f"Gemini error: {e}") from e

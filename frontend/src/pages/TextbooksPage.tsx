@@ -5,6 +5,7 @@ import { errorMessage } from "../api/errors";
 import type { Textbook, TextbookStatus } from "../api/types";
 import { isAdmin, useAuth } from "../auth/AuthContext";
 import ui from "../components/ui.module.css";
+import { useI18n } from "../i18n";
 import styles from "./TextbooksPage.module.css";
 
 const STATUS_CLASS: Record<TextbookStatus, string> = { processing: ui.warn, ready: ui.ok, failed: ui.bad };
@@ -12,6 +13,7 @@ const STATUS_CLASS: Record<TextbookStatus, string> = { processing: ui.warn, read
 /** US-10: approved PDFs for the RAG chatbot. Indexing runs in the background, so we poll while processing. */
 export default function TextbooksPage() {
   const { user } = useAuth();
+  const { t } = useI18n();
   const admin = isAdmin(user);
   const queryClient = useQueryClient();
   const [error, setError] = useState("");
@@ -34,13 +36,13 @@ export default function TextbooksPage() {
   };
 
   const remove = (b: Textbook) => {
-    if (window.confirm(`Delete "${b.title}" and its index?`)) run(() => deleteTextbook(b.id));
+    if (window.confirm(t('Delete "{title}" and its index?', { title: b.title }))) run(() => deleteTextbook(b.id));
   };
 
   return (
     <>
       <div className={ui.pageHeader}>
-        <h1>Textbooks</h1>
+        <h1>{t("Textbooks")}</h1>
       </div>
 
       {admin && <UploadForm onUploaded={refresh} />}
@@ -52,12 +54,12 @@ export default function TextbooksPage() {
         <table>
           <thead>
             <tr>
-              <th>Title</th>
-              <th>Author</th>
-              <th>Lang</th>
-              <th>Status</th>
-              <th>Pages</th>
-              <th>Chunks</th>
+              <th>{t("Title")}</th>
+              <th>{t("Author")}</th>
+              <th>{t("Lang")}</th>
+              <th>{t("Status")}</th>
+              <th>{t("Pages")}</th>
+              <th>{t("Chunks")}</th>
               {admin && <th />}
             </tr>
           </thead>
@@ -68,7 +70,7 @@ export default function TextbooksPage() {
                 <td>{b.author}</td>
                 <td>{b.lang}</td>
                 <td>
-                  <span className={`${ui.badge} ${STATUS_CLASS[b.status]}`}>{b.status}</span>
+                  <span className={`${ui.badge} ${STATUS_CLASS[b.status]}`}>{t(b.status)}</span>
                   {b.error && <div className={`${ui.error} ${styles.bookError}`}>{b.error}</div>}
                 </td>
                 <td>{b.pages_count ?? "—"}</td>
@@ -81,10 +83,10 @@ export default function TextbooksPage() {
                         disabled={b.status === "processing"}
                         onClick={() => run(() => reindexTextbook(b.id))}
                       >
-                        Reindex
+                        {t("Reindex")}
                       </button>
                       <button className={`${ui.danger} ${ui.small}`} onClick={() => remove(b)}>
-                        Delete
+                        {t("Delete")}
                       </button>
                     </div>
                   </td>
@@ -93,13 +95,14 @@ export default function TextbooksPage() {
             ))}
           </tbody>
         </table>
-        {books.data?.length === 0 && <p className={ui.muted}>No textbooks uploaded yet.</p>}
+        {books.data?.length === 0 && <p className={ui.muted}>{t("No textbooks uploaded yet.")}</p>}
       </div>
     </>
   );
 }
 
 function UploadForm({ onUploaded }: { onUploaded: () => void }) {
+  const { t } = useI18n();
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
@@ -133,29 +136,29 @@ function UploadForm({ onUploaded }: { onUploaded: () => void }) {
 
   return (
     <form className={`${ui.card} ${styles.upload}`} onSubmit={submit}>
-      <h2>Upload a PDF</h2>
+      <h2>{t("Upload a PDF")}</h2>
       <div className={styles.uploadRow}>
         <label>
-          File
+          {t("File")}
           <input type="file" accept="application/pdf" required onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         </label>
         <label>
-          Title
+          {t("Title")}
           <input required value={title} onChange={(e) => setTitle(e.target.value)} />
         </label>
         <label>
-          Author
+          {t("Author")}
           <input value={author} onChange={(e) => setAuthor(e.target.value)} />
         </label>
         <label>
-          Language
+          {t("Language")}
           <select value={lang} onChange={(e) => setLang(e.target.value)}>
-            <option value="en">English</option>
-            <option value="ru">Russian</option>
-            <option value="kk">Kazakh</option>
+            <option value="en">{t("English")}</option>
+            <option value="ru">{t("Russian")}</option>
+            <option value="kk">{t("Kazakh")}</option>
           </select>
         </label>
-        <button disabled={busy}>{busy ? "Uploading…" : "Upload"}</button>
+        <button disabled={busy}>{busy ? t("Uploading…") : t("Upload")}</button>
       </div>
       {error && <p className={ui.error}>{error}</p>}
     </form>

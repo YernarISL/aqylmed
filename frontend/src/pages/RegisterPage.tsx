@@ -4,10 +4,12 @@ import { errorMessage } from "../api/errors";
 import type { RegisterRequest } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import ui from "../components/ui.module.css";
+import { LangSwitch, useI18n } from "../i18n";
 import styles from "./AuthPage.module.css";
 
 export default function RegisterPage() {
   const { user, register } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const [form, setForm] = useState<RegisterRequest>({
     email: "",
@@ -42,35 +44,36 @@ export default function RegisterPage() {
     <div className={styles.wrap}>
       <div className={`${ui.card} ${styles.box}`}>
         <div className={styles.brand}>AQYLMED</div>
-        <h1>Create a student account</h1>
+        <LangSwitch />
+        <h1>{t("Create a student account")}</h1>
         <form className={styles.form} onSubmit={onSubmit}>
           <div className={styles.two}>
             <label>
-              First name
+              {t("First name")}
               <input required value={form.first_name} onChange={set("first_name")} />
             </label>
             <label>
-              Last name
+              {t("Last name")}
               <input value={form.last_name} onChange={set("last_name")} />
             </label>
           </div>
           <label>
-            University
+            {t("University")}
             <input value={form.university} onChange={set("university")} />
           </label>
           <label>
-            Email
+            {t("Email")}
             <input type="email" required value={form.email} onChange={set("email")} />
           </label>
           <label>
-            Password (min. 8 characters)
+            {t("Password (min. 8 characters)")}
             <input type="password" required minLength={8} value={form.password} onChange={set("password")} />
           </label>
           {error && <div className={ui.error}>{error}</div>}
-          <button disabled={busy}>{busy ? "Creating…" : "Create account"}</button>
+          <button disabled={busy}>{busy ? t("Creating…") : t("Create account")}</button>
         </form>
         <div className={styles.footer}>
-          Already registered? <Link to="/login">Sign in</Link>
+          {t("Already registered?")} <Link to="/login">{t("Sign in")}</Link>
         </div>
       </div>
     </div>

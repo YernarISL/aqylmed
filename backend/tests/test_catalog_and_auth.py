@@ -66,4 +66,13 @@ def test_icd_search(client, student):
     r = client.get("/api/v1/icd10", params={"q": "I20"}, headers=student).json()
     assert r[0]["code"].startswith("I20")
     r = client.get("/api/v1/icd10", params={"q": "unstable"}, headers=student).json()
-    assert {"code": "I20.0", "name": "Unstable angina"} in r
+    assert {"code": "I20.0", "name": "Unstable angina", "name_ru": "Нестабильная стенокардия"} in r
+
+
+def test_icd_search_in_russian(client, student):
+    codes = lambda q: [i["code"] for i in client.get("/api/v1/icd10", params={"q": q}, headers=student).json()]
+    assert "K35.8" in codes("аппендицит")
+    assert "I20.0" in codes("Нестабильная стенокардия")
+    assert codes("мигрень без ауры") == ["G43.0"]          # все слова запроса, в любом порядке и регистре
+    assert "K80.0" in codes("желчного пузыря холецистит")
+    assert "J18.1" in codes("неуточненная долевая")        # «е» вместо «ё»
