@@ -161,6 +161,23 @@ def test_leak_terms_ignore_words_already_in_facts():
     assert "мигрень" in leak and "migrain" not in leak
 
 
+def test_leak_terms_include_russian_diagnosis_but_not_common_words():
+    t = _case("CASE-IM-03")
+    facts = json.dumps(patient.fact_sheet(t, patient.generate_patient(t)), ensure_ascii=False)
+    leak = scenario.leak_terms(t, [], facts)
+    assert {"анемия", "железод"} <= leak                  # из русского названия по МКБ-10
+    assert not {"крови", "потери", "вторичн"} & leak       # «крови в моче нет» — можно
+
+
+def test_russian_diagnosis_name_is_blocked_without_protocol():
+    t = _case("CASE-IM-02")  # протокола нет — защита только по названию из МКБ-10
+    facts = json.dumps(patient.fact_sheet(t, patient.generate_patient(t)), ensure_ascii=False)
+    leak = scenario.leak_terms(t, [], facts)
+    v = scenario.verify({"answer": "Наверное, у меня пневмония.", "basis": "none", "evidence": ""},
+                        facts_text=facts, hits=[], leak=leak, neutral="N", unsure="U")
+    assert v.basis == "rejected" and "leak" in v.reason
+
+
 # ---------------------------------------------------------------- пациент целиком (Gemini подменён)
 
 
@@ -196,3 +213,28 @@ def test_patient_survives_llm_failure(monkeypatch):
     monkeypatch.setattr(llm, "generate", boom)
     r = patient.answer_detailed(t, patient.generate_patient(t), [], "Where does it hurt?")
     assert r["basis"] == "error" and r["answer"] == patient.LLM_DOWN_REPLY
+
+
+def test_english_question_to_russian_protocol_is_translated(protocol_file, monkeypatch):
+    from app.services import lang
+    with SessionLocal() as db:
+        load_protocols(db, [protocol_file], out=lambda *_: None)
+    question = "Is it easier to lie on the right side with the legs pulled up?"
+    assert scenario.retrieve(_case("CASE-SURG-01"), question) == []  # mock-эмбеддинги языков не связывают
+    monkeypatch.setattr(lang, "translate_query",
+                        lambda text, target: "легче лежать на правом боку с подтянутыми ногами?" if target == "ru" else None)
+    hits = scenario.retrieve(_case("CASE-SURG-01"), question)
+    assert hits and "правом боку" in hits[0].text
+
+
+def test_template_reply_copied_in_english_is_localized(monkeypatch):
+    """Живой Gemini на «Какой у вас диагноз?» вернул английскую фразу из промпта — переводим её."""
+    t = _case("CASE-SURG-01")
+    monkeypatch.setattr(llm, "is_mock", lambda: False)
+    monkeypatch.setattr(scenario, "retrieve", lambda *_: [])
+    monkeypatch.setattr(llm, "generate", lambda *a, **k: json.dumps(
+        {"answer": "I hoped you could tell me, doctor", "basis": "none", "evidence": ""}))
+    r = patient.answer_detailed(t, patient.generate_patient(t), [], "Какой у вас диагноз?")
+    assert r["answer"] == "Я надеялся, что вы мне скажете, доктор."
+    r = patient.answer_detailed(t, patient.generate_patient(t), [], "What is my diagnosis?")
+    assert r["answer"] == "I hoped you could tell me, doctor"

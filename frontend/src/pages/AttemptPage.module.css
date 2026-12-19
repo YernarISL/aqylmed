@@ -168,3 +168,8 @@
   color: var(--accent);
   margin-right: 6px;
 }
+
+.icdAlt {
+  color: var(--muted);
+  font-size: 0.85em;
+}

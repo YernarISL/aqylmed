@@ -4,6 +4,7 @@ import { errorMessage } from "../api/errors";
 import type { ChatAnswer } from "../api/types";
 import CitationView from "../components/CitationView";
 import ui from "../components/ui.module.css";
+import { useI18n } from "../i18n";
 import styles from "./ChatPage.module.css";
 
 interface Turn {
@@ -30,6 +31,7 @@ function AnswerText({ text }: { text: string }) {
 }
 
 export default function ChatPage() {
+  const { t: tr } = useI18n();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
@@ -55,8 +57,8 @@ export default function ChatPage() {
     <div className={styles.page}>
       <div className={ui.pageHeader}>
         <div>
-          <h1>Textbook assistant</h1>
-          <p className={ui.muted}>Answers come only from the indexed course textbooks, with page citations.</p>
+          <h1>{tr("Textbook assistant")}</h1>
+          <p className={ui.muted}>{tr("Answers come only from the indexed course textbooks, with page citations.")}</p>
         </div>
       </div>
 
@@ -64,7 +66,7 @@ export default function ChatPage() {
         <textarea
           rows={2}
           maxLength={1000}
-          placeholder="e.g. What are the ECG signs of an anterior STEMI?"
+          placeholder={tr("e.g. What are the ECG signs of an anterior STEMI?")}
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           onKeyDown={(e) => {
@@ -74,14 +76,14 @@ export default function ChatPage() {
             }
           }}
         />
-        <button disabled={busy || !question.trim()}>{busy ? "Searching…" : "Ask"}</button>
+        <button disabled={busy || !question.trim()}>{busy ? tr("Searching…") : tr("Ask")}</button>
       </form>
 
       <div className={ui.stack}>
         {turns.map((t, i) => (
           <article key={turns.length - i} className={ui.card}>
             <div className={styles.question}>{t.question}</div>
-            {!t.answer && !t.error && <p className={ui.muted}>Searching the textbooks…</p>}
+            {!t.answer && !t.error && <p className={ui.muted}>{tr("Searching the textbooks…")}</p>}
             {t.error && <p className={ui.error}>{t.error}</p>}
             {t.answer && (
               <>
@@ -95,7 +97,7 @@ export default function ChatPage() {
                     ))}
                   </div>
                 )}
-                <div className={ui.muted}>{(t.answer.latency_ms / 1000).toFixed(2)} s</div>
+                <div className={ui.muted}>{tr("{s} s", { s: (t.answer.latency_ms / 1000).toFixed(2) })}</div>
               </>
             )}
           </article>

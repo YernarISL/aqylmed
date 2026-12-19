@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from app import config, prompts
 from app.db import SessionLocal
 from app.models import ChatLog, Textbook, TextChunk
-from app.services import llm
+from app.services import lang, llm
 
 
 def similarity_threshold() -> float:
@@ -165,6 +165,7 @@ class VectorIndex:
         self._loaded = False
         self.matrix = np.zeros((0, 1), dtype=np.float32)
         self.meta: list[tuple[int, int, str, str, int, str]] = []
+        self.langs: set[str] = set()  # языки текста учебников — по ним решаем, нужен ли перевод вопроса
 
     def invalidate(self):
         with self._lock:
@@ -179,7 +180,14 @@ class VectorIndex:
         ).all()
         self.meta = [tuple(r[:6]) for r in rows]
         self.matrix = np.array([r[6] for r in rows], dtype=np.float32) if rows else np.zeros((0, 1), np.float32)
+        self.langs = lang.corpus_langs(r[5] for r in rows)
         self._loaded = True
+
+    def doc_langs(self, db: Session) -> set[str]:
+        with self._lock:
+            if not self._loaded:
+                self._load(db)
+            return set(self.langs)
 
     def search_many(self, db: Session, queries: list[str], k: int) -> list[list[Hit]]:
         with self._lock:
@@ -201,6 +209,16 @@ class VectorIndex:
     def search(self, db: Session, query: str, k: int = config.RAG_TOP_K) -> list[Hit]:
         return self.search_many(db, [query], k)[0]
 
+    def search_any(self, db: Session, variants: list[str], k: int = config.RAG_TOP_K) -> list[Hit]:
+        """Поиск по нескольким формулировкам одного вопроса (оригинал + перевод):
+        у каждого фрагмента берётся лучшее сходство, один батч эмбеддингов."""
+        merged: dict[int, Hit] = {}
+        for hits in self.search_many(db, variants, k):
+            for h in hits:
+                if h.chunk_id not in merged or h.similarity > merged[h.chunk_id].similarity:
+                    merged[h.chunk_id] = h
+        return sorted(merged.values(), key=lambda h: -h.similarity)[:k]
+
 
 index = VectorIndex()
 
@@ -212,11 +230,12 @@ _CITE_RE = re.compile(r"\[(\d+)\]")
 
 def ask(db: Session, user_id: int, question: str) -> dict:
     started = time.perf_counter()
-    hits = index.search(db, question, config.RAG_TOP_K)
+    variants = lang.query_variants(question, index.doc_langs(db))  # русский вопрос к английскому учебнику и наоборот
+    hits = index.search_any(db, variants, config.RAG_TOP_K)
     best = hits[0].similarity if hits else None
     relevant = [h for h in hits if h.similarity >= similarity_threshold()]
 
-    answer, citations, fallback = config.RAG_FALLBACK_MESSAGE, [], True
+    answer, citations, fallback = fallback_message(question), [], True
     if relevant:  # ниже порога LLM вообще не вызывается (US-05, правило 2)
         text = _mock_rag_answer(question, relevant) if llm.is_mock() else _llm_rag_answer(question, relevant)
         if text and "NOT_FOUND" not in text:
@@ -233,6 +252,10 @@ def ask(db: Session, user_id: int, question: str) -> dict:
                    citations=citations, best_similarity=best, latency_ms=latency_ms))
     db.commit()
     return {"answer": answer, "fallback": fallback, "citations": citations, "latency_ms": latency_ms}
+
+
+def fallback_message(question: str) -> str:
+    return config.RAG_FALLBACK_MESSAGE_RU if lang.detect(question) == "ru" else config.RAG_FALLBACK_MESSAGE
 
 
 def _llm_rag_answer(question: str, hits: list[Hit]) -> str | None:

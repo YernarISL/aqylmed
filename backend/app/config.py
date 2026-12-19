@@ -51,6 +51,13 @@ RAG_FALLBACK_MESSAGE = (
     "Information not found in the indexed medical textbooks. "
     "Please ask your teacher or consult the course materials."
 )
+RAG_FALLBACK_MESSAGE_RU = (
+    "Информация не найдена в загруженных медицинских учебниках. "
+    "Обратитесь к преподавателю или к материалам курса."
+)
+# --- Русский/английский: вопрос на другом языке, чем документы, переводится для поиска (app/services/lang.py) ---
+RAG_TRANSLATE_QUERIES = os.getenv("RAG_TRANSLATE_QUERIES", "true").lower() in ("1", "true", "yes")
+GEMINI_TRANSLATE_MODEL = os.getenv("GEMINI_TRANSLATE_MODEL", "gemini-3.5-flash-lite")
 # --- Сценарий болезни для виртуального пациента (RAG по клиническим протоколам) ---
 # Протоколы кладутся в data/protocols (PDF или UTF-8 TXT) и индексируются: python -m scripts.load_protocols
 PROTOCOLS_DIR = Path(os.getenv("PROTOCOLS_DIR", BASE_DIR / "data" / "protocols"))

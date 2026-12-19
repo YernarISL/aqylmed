@@ -2,6 +2,8 @@
 
 Для MVP — подборка кодов по темам курса (app/data/icd10.json). Полный справочник
 можно подложить в тот же файл в том же формате, код менять не нужно.
+У каждого кода два названия: name (английское) и name_ru (русское, необязательное).
+Поиск работает по коду и по обоим названиям; «ё» и «е» не различаются.
 """
 import json
 from functools import lru_cache
@@ -11,9 +13,16 @@ ICD_PATH = Path(__file__).resolve().parent.parent / "data" / "icd10.json"
 
 
 @lru_cache
-def _codes() -> dict[str, str]:
+def _codes() -> dict[str, dict]:
     items = json.loads(ICD_PATH.read_text(encoding="utf-8"))
-    return {i["code"].upper(): i["name"] for i in items}
+    return {
+        i["code"].upper(): {"code": i["code"].upper(), "name": i["name"], "name_ru": i.get("name_ru") or i["name"]}
+        for i in items
+    }
+
+
+def _fold(text: str) -> str:
+    return text.lower().replace("ё", "е")
 
 
 def normalize(code: str) -> str:
@@ -25,17 +34,27 @@ def exists(code: str) -> bool:
 
 
 def name(code: str) -> str | None:
-    return _codes().get(normalize(code))
+    item = _codes().get(normalize(code))
+    return item["name"] if item else None
+
+
+def name_ru(code: str) -> str | None:
+    item = _codes().get(normalize(code))
+    return item["name_ru"] if item else None
 
 
 def search(q: str = "", limit: int = 20) -> list[dict]:
-    """Автодополнение по коду (префикс) или по названию (подстрока)."""
-    q = q.strip().lower()
-    items = _codes().items()
+    """Автодополнение по коду (префикс) или по названию на английском/русском (все слова запроса)."""
+    q = _fold(q.strip())
+    items = list(_codes().values())
     if not q:
-        result = list(items)
+        result = items
     else:
-        by_code = [(c, n) for c, n in items if c.lower().startswith(q)]
-        by_name = [(c, n) for c, n in items if q in n.lower() and (c, n) not in by_code]
+        words = q.split()
+        by_code = [i for i in items if i["code"].lower().startswith(q)]
+        by_name = [
+            i for i in items
+            if i not in by_code and all(w in _fold(f'{i["name"]} {i["name_ru"]}') for w in words)
+        ]
         result = by_code + by_name
-    return [{"code": c, "name": n} for c, n in result[:limit]]
+    return [dict(i) for i in result[:limit]]

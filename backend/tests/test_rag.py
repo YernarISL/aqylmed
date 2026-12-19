@@ -90,3 +90,42 @@ def test_rag_response_contract_in_openapi(client):
         assert name in schemas
     ask = spec["paths"]["/api/v1/chat/ask"]["post"]["responses"]["200"]["content"]["application/json"]["schema"]
     assert ask["$ref"].endswith("/ChatAnswer")
+
+
+# ---------------------------------------------------------------- два языка
+
+
+RU_QUESTION = "Какие препараты первой линии при стабильной стенокардии?"
+
+
+def test_language_detection():
+    from app.services import lang
+    assert lang.detect(RU_QUESTION) == "ru"
+    assert lang.detect("What is angina?") == "en"
+    assert lang.detect("Что такое ECG при angina?") == "ru"   # смешанный — по преобладанию кириллицы
+    assert lang.corpus_langs(["Chest pain", "Боль в груди"]) == {"ru", "en"}
+
+
+def test_russian_question_to_english_textbook_is_translated_for_search(client, student, textbook, monkeypatch):
+    from app.services import lang
+    calls = []
+
+    def fake_translate(text, target):
+        calls.append((text, target))
+        return "What are the first-line drugs for stable angina?"
+
+    monkeypatch.setattr(lang, "translate_query", fake_translate)
+    r = client.post("/api/v1/chat/ask", json={"question": RU_QUESTION}, headers=student).json()
+    assert calls == [(RU_QUESTION, "en")]          # учебник английский → перевод на английский
+    assert r["fallback"] is False and r["citations"]
+
+
+def test_same_language_question_is_not_translated(client, student, textbook, monkeypatch):
+    from app.services import lang
+    monkeypatch.setattr(lang, "translate_query", lambda *a: (_ for _ in ()).throw(AssertionError("no call")))
+    client.post("/api/v1/chat/ask", json={"question": "What is angina?"}, headers=student)
+
+
+def test_russian_fallback_message(client, student, textbook):
+    r = client.post("/api/v1/chat/ask", json={"question": "Как написать цикл на Python?"}, headers=student).json()
+    assert r["fallback"] is True and r["answer"] == config.RAG_FALLBACK_MESSAGE_RU

@@ -5,15 +5,17 @@ import { abandonAttempt, askPatient, getAttempt, getTests, orderTest, searchIcd,
 import { errorMessage } from "../api/errors";
 import type { AttemptDetail, IcdItem } from "../api/types";
 import ui from "../components/ui.module.css";
+import { useI18n } from "../i18n";
 import styles from "./AttemptPage.module.css";
 import EventLog from "./EventLog";
 import ResultView from "./ResultView";
 
 export default function AttemptPage() {
+  const { t } = useI18n();
   const id = Number(useParams().id);
   const attempt = useQuery({ queryKey: ["attempt", id], queryFn: () => getAttempt(id) });
 
-  if (attempt.isLoading) return <p className={ui.muted}>Loading…</p>;
+  if (attempt.isLoading) return <p className={ui.muted}>{t("Loading…")}</p>;
   if (attempt.error) return <p className={ui.error}>{errorMessage(attempt.error)}</p>;
   const a = attempt.data!;
 
@@ -22,8 +24,8 @@ export default function AttemptPage() {
     return (
       <div className={ui.card}>
         <h1>{a.case.title}</h1>
-        <p className={ui.muted}>This attempt was abandoned and can no longer be continued.</p>
-        <Link to="/">Back to cases</Link>
+        <p className={ui.muted}>{t("This attempt was abandoned and can no longer be continued.")}</p>
+        <Link to="/">{t("Back to cases")}</Link>
       </div>
     );
   return <ActiveAttempt a={a} />;
@@ -32,6 +34,7 @@ export default function AttemptPage() {
 // ------------------------------------------------------------------ active attempt
 
 function ActiveAttempt({ a }: { a: AttemptDetail }) {
+  const { t } = useI18n();
   const id = a.attempt_id;
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -53,7 +56,7 @@ function ActiveAttempt({ a }: { a: AttemptDetail }) {
   const ask = async (e: FormEvent) => {
     e.preventDefault();
     const text = question.trim();
-    if (!text) return setError("Type a question");
+    if (!text) return setError(t("Type a question"));
     setError("");
     setPendingQuestion(text);
     setQuestion("");
@@ -82,7 +85,7 @@ function ActiveAttempt({ a }: { a: AttemptDetail }) {
   };
 
   const abandon = async () => {
-    if (!window.confirm("Abandon this case? Your progress will be lost.")) return;
+    if (!window.confirm(t("Abandon this case? Your progress will be lost."))) return;
     try {
       await abandonAttempt(id);
       queryClient.invalidateQueries({ queryKey: ["activeAttempt"] });
@@ -100,11 +103,11 @@ function ActiveAttempt({ a }: { a: AttemptDetail }) {
         <div>
           <h1>{a.case.title}</h1>
           <span className={ui.muted}>
-            {a.case.specialty} · {a.case.code}
+            {t(a.case.specialty)} · {a.case.code}
           </span>
         </div>
         <button className={ui.danger} onClick={abandon}>
-          Abandon case
+          {t("Abandon case")}
         </button>
       </div>
 
@@ -113,19 +116,19 @@ function ActiveAttempt({ a }: { a: AttemptDetail }) {
         <aside className={`${ui.card} ${styles.patient}`}>
           <h2>{a.patient.name}</h2>
           <p className={ui.muted}>
-            {a.patient.sex === "male" ? "Male" : "Female"}, {a.patient.age} y.o.
+            {a.patient.sex === "male" ? t("Male") : t("Female")}, {a.patient.age} {t("y.o.")}
             {a.patient.occupation && ` · ${a.patient.occupation}`}
           </p>
-          <h3 className={styles.sectionTitle}>Vital signs</h3>
+          <h3 className={styles.sectionTitle}>{t("Vital signs")}</h3>
           <dl className={styles.vitals}>
-            <dt>Temperature</dt>
+            <dt>{t("Temperature")}</dt>
             <dd>{v.temperature_c} °C</dd>
-            <dt>Heart rate</dt>
-            <dd>{v.heart_rate_bpm} bpm</dd>
-            <dt>Blood pressure</dt>
-            <dd>{v.blood_pressure} mmHg</dd>
-            <dt>Resp. rate</dt>
-            <dd>{v.resp_rate} /min</dd>
+            <dt>{t("Heart rate")}</dt>
+            <dd>{v.heart_rate_bpm} {t("bpm")}</dd>
+            <dt>{t("Blood pressure")}</dt>
+            <dd>{v.blood_pressure} {t("mmHg")}</dd>
+            <dt>{t("Resp. rate")}</dt>
+            <dd>{v.resp_rate} {t("/min")}</dd>
             <dt>SpO₂</dt>
             <dd>{v.spo2_pct} %</dd>
           </dl>
@@ -133,13 +136,13 @@ function ActiveAttempt({ a }: { a: AttemptDetail }) {
 
         {/* ---------- interview ---------- */}
         <section className={`${ui.card} ${styles.chat}`}>
-          <h3 className={styles.sectionTitle}>Interview</h3>
+          <h3 className={styles.sectionTitle}>{t("Interview")}</h3>
           <div className={styles.log}>
             <EventLog events={a.events} />
             {pendingQuestion && (
               <>
                 <EventLog events={[{ id: -1, kind: "question", content: pendingQuestion, created_at: "" }]} />
-                <p className={ui.muted}>Patient is answering…</p>
+                <p className={ui.muted}>{t("Patient is answering…")}</p>
               </>
             )}
             <div ref={logEnd} />
@@ -147,23 +150,23 @@ function ActiveAttempt({ a }: { a: AttemptDetail }) {
           {error && <p className={ui.error}>{error}</p>}
           <form className={styles.ask} onSubmit={ask}>
             <input
-              placeholder="Ask the patient a question…"
+              placeholder={t("Ask the patient a question…")}
               maxLength={1000}
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               disabled={!!pendingQuestion}
             />
-            <button disabled={!!pendingQuestion}>Ask</button>
+            <button disabled={!!pendingQuestion}>{t("Ask")}</button>
           </form>
         </section>
 
         {/* ---------- tests ---------- */}
         <aside className={`${ui.card} ${styles.tests}`}>
-          <h3 className={styles.sectionTitle}>Examinations & tests</h3>
+          <h3 className={styles.sectionTitle}>{t("Examinations & tests")}</h3>
           {tests.data &&
             Object.entries(tests.data).map(([group, names]) => (
               <div key={group} className={styles.testGroup}>
-                <div className={styles.groupName}>{group}</div>
+                <div className={styles.groupName}>{t(group)}</div>
                 {names.map((name) => (
                   <button
                     key={name}
@@ -171,9 +174,9 @@ function ActiveAttempt({ a }: { a: AttemptDetail }) {
                     disabled={ordered.has(name) || !!orderingTest}
                     onClick={() => order(name)}
                   >
-                    {name}
+                    {t(name)}
                     {orderingTest === name && " …"}
-                    {ordered.has(name) && <span className={styles.check}>ordered</span>}
+                    {ordered.has(name) && <span className={styles.check}>{t("ordered")}</span>}
                   </button>
                 ))}
               </div>
@@ -188,7 +191,21 @@ function ActiveAttempt({ a }: { a: AttemptDetail }) {
 
 // ------------------------------------------------------------------ diagnosis (US-04)
 
+/** ICD-10 name in the UI language, the other language as a small hint. */
+function IcdName({ item }: { item: { name: string; name_ru?: string | null } }) {
+  const { lang } = useI18n();
+  const ru = item.name_ru && item.name_ru !== item.name ? item.name_ru : null;
+  if (!ru) return <>{item.name}</>;
+  const [main, alt] = lang === "ru" ? [ru, item.name] : [item.name, ru];
+  return (
+    <>
+      {main} <span className={styles.icdAlt}>{alt}</span>
+    </>
+  );
+}
+
 function DiagnosisForm({ attemptId }: { attemptId: number }) {
+  const { t, lang } = useI18n();
   const queryClient = useQueryClient();
   const [text, setText] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -209,7 +226,8 @@ function DiagnosisForm({ attemptId }: { attemptId: number }) {
 
   const submit = async () => {
     if (!selected) return;
-    if (!window.confirm(`Submit final diagnosis ${selected.code} — ${selected.name}? The case becomes read-only.`))
+    const name = lang === "ru" ? (selected.name_ru ?? selected.name) : selected.name;
+    if (!window.confirm(t("Submit final diagnosis {code} — {name}? The case becomes read-only.", { code: selected.code, name })))
       return;
     setBusy(true);
     setError("");
@@ -226,19 +244,19 @@ function DiagnosisForm({ attemptId }: { attemptId: number }) {
 
   return (
     <section className={`${ui.card} ${styles.diagnosis}`}>
-      <h3 className={styles.sectionTitle}>Final diagnosis (ICD-10)</h3>
+      <h3 className={styles.sectionTitle}>{t("Final diagnosis (ICD-10)")}</h3>
       <div className={styles.diagRow}>
         <div className={styles.picker}>
           {selected ? (
             <div className={styles.selected}>
-              <span className="mono">{selected.code}</span> {selected.name}
+              <span className="mono">{selected.code}</span> <IcdName item={selected} />
               <button className={`${ui.ghost} ${ui.small}`} onClick={() => setSelected(null)}>
-                Change
+                {t("Change")}
               </button>
             </div>
           ) : (
             <input
-              placeholder="Search by code or name, e.g. I21 or infarction"
+              placeholder={t("Search by code or name, e.g. I21, infarction or инфаркт")}
               value={text}
               onChange={(e) => setText(e.target.value)}
             />
@@ -248,16 +266,16 @@ function DiagnosisForm({ attemptId }: { attemptId: number }) {
               {results.data.map((i) => (
                 <li key={i.code}>
                   <button onClick={() => setSelected(i)}>
-                    <span className="mono">{i.code}</span> {i.name}
+                    <span className="mono">{i.code}</span> <IcdName item={i} />
                   </button>
                 </li>
               ))}
             </ul>
           )}
-          {!selected && results.data?.length === 0 && <p className={ui.muted}>No matching codes.</p>}
+          {!selected && results.data?.length === 0 && <p className={ui.muted}>{t("No matching codes.")}</p>}
         </div>
         <button onClick={submit} disabled={!selected || busy}>
-          {busy ? "Submitting…" : "Submit diagnosis"}
+          {busy ? t("Submitting…") : t("Submit diagnosis")}
         </button>
       </div>
       {error && <p className={ui.error}>{error}</p>}

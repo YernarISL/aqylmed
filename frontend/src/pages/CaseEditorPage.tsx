@@ -5,6 +5,7 @@ import { adminCreateCase, adminGetCase, adminUpdateCase } from "../api/endpoints
 import { errorMessage } from "../api/errors";
 import type { CaseTemplate } from "../api/types";
 import ui from "../components/ui.module.css";
+import { useI18n } from "../i18n";
 import styles from "./CaseEditorPage.module.css";
 
 /** Starting point for a new case: the smallest template the backend accepts. */
@@ -45,13 +46,14 @@ const SKELETON: CaseTemplate = {
 };
 
 export default function CaseEditorPage() {
+  const { t } = useI18n();
   const param = useParams().id!;
   const isNew = param === "new";
   const id = Number(param);
   const existing = useQuery({ queryKey: ["adminCase", id], queryFn: () => adminGetCase(id), enabled: !isNew });
 
   if (isNew) return <Editor caseId={null} initial={SKELETON} />;
-  if (existing.isLoading) return <p className={ui.muted}>Loading…</p>;
+  if (existing.isLoading) return <p className={ui.muted}>{t("Loading…")}</p>;
   if (existing.error) return <p className={ui.error}>{errorMessage(existing.error)}</p>;
   return <Editor caseId={id} initial={existing.data!.data} />;
 }
@@ -59,6 +61,7 @@ export default function CaseEditorPage() {
 function Editor({ caseId, initial }: { caseId: number | null; initial: CaseTemplate }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { t } = useI18n();
   const [text, setText] = useState(() => JSON.stringify(initial, null, 2));
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -71,7 +74,7 @@ function Editor({ caseId, initial }: { caseId: number | null; initial: CaseTempl
     try {
       data = JSON.parse(text);
     } catch (err) {
-      return setError(`Invalid JSON: ${(err as Error).message}`);
+      return setError(t("Invalid JSON: {msg}", { msg: (err as Error).message }));
     }
     setBusy(true);
     try {
@@ -93,20 +96,21 @@ function Editor({ caseId, initial }: { caseId: number | null; initial: CaseTempl
     <>
       <div className={ui.pageHeader}>
         <div>
-          <h1>{caseId === null ? "New case template" : `Edit case #${caseId}`}</h1>
+          <h1>{caseId === null ? t("New case template") : t("Edit case #{id}", { id: caseId })}</h1>
           <span className={ui.muted}>
-            Edit the template as JSON. Set <code>"status"</code> to <code>"published"</code> to show it to students.
+            {t("Edit the template as JSON. Set")} <code>"status"</code> {t("to")} <code>"published"</code>{" "}
+            {t("to show it to students.")}
           </span>
         </div>
         <div className={ui.row}>
-          <Link to="/admin/cases">Back to list</Link>
+          <Link to="/admin/cases">{t("Back to list")}</Link>
           <button onClick={save} disabled={busy}>
-            {busy ? "Saving…" : "Save"}
+            {busy ? t("Saving…") : t("Save")}
           </button>
         </div>
       </div>
       {error && <pre className={`${ui.error} ${styles.errors}`}>{error}</pre>}
-      {saved && <p className={`${ui.badge} ${ui.ok}`}>Saved</p>}
+      {saved && <p className={`${ui.badge} ${ui.ok}`}>{t("Saved")}</p>}
       <textarea
         className={styles.editor}
         spellCheck={false}

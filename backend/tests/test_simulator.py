@@ -152,6 +152,8 @@ def test_us07_complete_attempt_100(client, student):
     r = run_attempt(client, student, list(KEY_QUESTIONS.values()), ["ECG", "Troponin I"], "I20.0")
     assert r["score"] == 100
     assert r["parts"] == {"history": 40, "tests": 20, "diagnosis": 40}
+    assert r["diagnosis"]["submitted"]["name_ru"] == "Нестабильная стенокардия"
+    assert r["diagnosis"]["correct"]["name_ru"] == "Нестабильная стенокардия"
 
 
 def test_us07_missed_questions_90(client, student):
@@ -198,7 +200,7 @@ def test_us08_feedback_has_textbook_references(client, student, textbook):
     assert ref and ref["book_title"] == "Internal Medicine" and ref["page"] == 2
     chunk = client.get(ref["link"], headers=student).json()
     assert chunk["text"] == ref["quote"]
-    assert r["diagnosis"]["correct"] == {"code": "I20.0", "name": "Unstable angina"}
+    assert r["diagnosis"]["correct"] == {"code": "I20.0", "name": "Unstable angina", "name_ru": "Нестабильная стенокардия"}
 
 
 # ------------------------------------------------------------------ US-09

@@ -29,9 +29,20 @@ _RU = {
 }
 
 
+def _norm(text: str) -> str:
+    return re.sub(r"[\s.!?,]+", " ", text.lower()).strip()
+
+
+_RU_BY_NORM = {_norm(en): ru for en, ru in _RU.items()}
+
+
 def localized(reply: str, question: str) -> str:
-    """Шаблонные ответы — на языке вопроса (студент может спрашивать по-русски)."""
-    return _RU.get(reply, reply) if _CYRILLIC.search(question) else reply
+    """Шаблонные ответы — на языке вопроса (студент может спрашивать по-русски).
+    Модель иногда дословно копирует английскую фразу из промпта даже на русский вопрос —
+    поэтому сравнение без учёта регистра и знаков препинания."""
+    if not _CYRILLIC.search(question):
+        return reply
+    return _RU_BY_NORM.get(_norm(reply), reply)
 
 
 # ---------------------------------------------------------------- генерация пациента
@@ -95,7 +106,7 @@ def answer_detailed(t: CaseTemplate, patient: dict, history: list[tuple[str, str
     rejected — модель ответила без подтверждения, ответ заменён нейтральным.
     """
     if llm.is_mock():
-        return {"answer": _mock_answer(t, patient, question), "basis": "mock", "reason": "", "evidence": "", "excerpt": None}
+        return {"answer": localized(_mock_answer(t, patient, question), question), "basis": "mock", "reason": "", "evidence": "", "excerpt": None}
 
     facts = fact_sheet(t, patient)
     facts_text = json.dumps(facts, ensure_ascii=False, indent=2)
@@ -126,7 +137,7 @@ def answer_detailed(t: CaseTemplate, patient: dict, history: list[tuple[str, str
         e = v.excerpt
         excerpt = {"protocol": e.protocol_title, "section": e.section, "page": e.page,
                    "similarity": round(e.similarity, 3), "text": e.text}
-    return {"answer": v.answer, "basis": v.basis, "reason": v.reason, "evidence": v.evidence,
+    return {"answer": localized(v.answer, question), "basis": v.basis, "reason": v.reason, "evidence": v.evidence,
             "excerpt": excerpt, "model_answer": raw.get("answer"),
             "retrieved": [round(h.similarity, 3) for h in hits]}
 

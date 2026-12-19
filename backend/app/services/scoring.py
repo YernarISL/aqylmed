@@ -76,8 +76,8 @@ def build_result(db: Session, attempt: Attempt, t: CaseTemplate, diagnosis_code:
         "label": _VERDICT_LABEL[s["diagnosis_verdict"]],
         "diagnosis": {
             "verdict": s["diagnosis_verdict"],
-            "submitted": {"code": code, "name": icd10.name(code)},
-            "correct": t.diagnosis.model_dump(),
+            "submitted": {"code": code, "name": icd10.name(code), "name_ru": icd10.name_ru(code)},
+            "correct": dict(t.diagnosis.model_dump(), name_ru=icd10.name_ru(t.diagnosis.code) or t.diagnosis.name),
             "differential": t.differential,
         },
         "history": {
